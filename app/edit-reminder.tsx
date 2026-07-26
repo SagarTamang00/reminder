@@ -9,7 +9,6 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -20,6 +19,7 @@ import {
   scheduleMultipleNotifications,
 } from "../services/notifications";
 import { colors } from "../constants/colors";
+import TimePickerModal from "../components/TimePickerModal";
 
 export default function EditReminderScreen() {
   const insets = useSafeAreaInsets();
@@ -28,8 +28,11 @@ export default function EditReminderScreen() {
   const [reminder, setReminder] = useState<Reminder | null>(null);
   const [name, setName] = useState("");
   const [times, setTimes] = useState<ReminderTime[]>([]);
+
+  // Time picker modal state
   const [showPicker, setShowPicker] = useState(false);
-  const [selectedTime, setSelectedTime] = useState(new Date());
+  const [pickerDate, setPickerDate] = useState<Date>(new Date());
+  const [editingTimeId, setEditingTimeId] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchReminder = async () => {
@@ -45,33 +48,50 @@ export default function EditReminderScreen() {
     fetchReminder();
   }, [id]);
 
-  const handleAddTime = () => {
+  const handleAddNewTime = () => {
+    setEditingTimeId(null);
+    setPickerDate(new Date());
     setShowPicker(true);
   };
 
-  const handleTimeChange = (event: any, selectedDate?: Date) => {
-    if (Platform.OS === "android") {
-      setShowPicker(false);
-    }
+  const handleEditExistingTime = (time: ReminderTime) => {
+    setEditingTimeId(time.id);
+    const d = new Date();
+    d.setHours(time.hour, time.minute, 0, 0);
+    setPickerDate(d);
+    setShowPicker(true);
+  };
 
-    if (event.type === "dismissed" || !selectedDate) {
-      setShowPicker(false);
-      return;
-    }
-
+  const handlePickerConfirm = (selectedDate: Date) => {
     setShowPicker(false);
 
-    const newTime: ReminderTime = {
-      id: Date.now().toString(),
-      hour: selectedDate.getHours(),
-      minute: selectedDate.getMinutes(),
-      time: selectedDate.toLocaleTimeString([], {
-        hour: "numeric",
-        minute: "2-digit",
-      }),
-    };
+    const formattedTime = selectedDate.toLocaleTimeString([], {
+      hour: "numeric",
+      minute: "2-digit",
+    });
 
-    setTimes((previousTimes) => [...previousTimes, newTime]);
+    if (editingTimeId) {
+      setTimes((prevTimes) =>
+        prevTimes.map((t) =>
+          t.id === editingTimeId
+            ? {
+                ...t,
+                hour: selectedDate.getHours(),
+                minute: selectedDate.getMinutes(),
+                time: formattedTime,
+              }
+            : t
+        )
+      );
+    } else {
+      const newTime: ReminderTime = {
+        id: Date.now().toString(),
+        hour: selectedDate.getHours(),
+        minute: selectedDate.getMinutes(),
+        time: formattedTime,
+      };
+      setTimes((prevTimes) => [...prevTimes, newTime]);
+    }
   };
 
   const handleRemoveTime = (timeId: string) => {
@@ -202,36 +222,45 @@ export default function EditReminderScreen() {
         <Text style={[styles.label, styles.timesLabel]}>REMINDER TIMES</Text>
 
         {times.map((time) => (
-          <View key={time.id} style={styles.timeCard}>
+          <TouchableOpacity
+            key={time.id}
+            activeOpacity={0.7}
+            style={styles.timeCard}
+            onPress={() => handleEditExistingTime(time)}
+          >
             <View style={styles.timeIcon}>
               <Text>{time.hour < 12 ? "☀️" : "🌙"}</Text>
             </View>
 
-            <Text style={styles.timeText}>{time.time}</Text>
+            <View style={styles.timeInfoText}>
+              <Text style={styles.timeText}>{time.time}</Text>
+              <Text style={styles.tapToEditHint}>Tap to edit time</Text>
+            </View>
 
             <TouchableOpacity
               onPress={() => handleRemoveTime(time.id)}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             >
               <Text style={styles.removeText}>×</Text>
             </TouchableOpacity>
-          </View>
+          </TouchableOpacity>
         ))}
 
         {/* Add Time */}
-        <TouchableOpacity style={styles.addTimeButton} onPress={handleAddTime}>
+        <TouchableOpacity
+          style={styles.addTimeButton}
+          onPress={handleAddNewTime}
+          activeOpacity={0.7}
+        >
           <Text style={styles.addTimeText}>+ Add another time</Text>
         </TouchableOpacity>
 
-        {showPicker && (
-          <DateTimePicker
-            value={selectedTime}
-            mode="time"
-            is24Hour={false}
-            display={Platform.OS === "ios" ? "spinner" : "default"}
-            onChange={handleTimeChange}
-          />
-        )}
+        <TimePickerModal
+          visible={showPicker}
+          initialDate={pickerDate}
+          onConfirm={handlePickerConfirm}
+          onCancel={() => setShowPicker(false)}
+        />
 
         {/* Repeat */}
         <Text style={[styles.label, styles.repeatLabel]}>REPEAT</Text>
@@ -325,7 +354,7 @@ const styles = StyleSheet.create({
     marginTop: 30,
   },
   timeCard: {
-    height: 62,
+    height: 68,
     borderRadius: 18,
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -336,30 +365,38 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   timeIcon: {
-    width: 38,
-    height: 38,
+    width: 40,
+    height: 40,
     borderRadius: 13,
     backgroundColor: colors.primaryLight,
     alignItems: "center",
     justifyContent: "center",
   },
-  timeText: {
+  timeInfoText: {
     flex: 1,
     marginLeft: 13,
+  },
+  timeText: {
     fontSize: 16,
-    fontWeight: "700",
+    fontWeight: "800",
     color: colors.text,
+  },
+  tapToEditHint: {
+    fontSize: 11,
+    color: colors.textSecondary,
+    marginTop: 2,
   },
   removeText: {
     fontSize: 28,
     color: colors.danger,
+    paddingHorizontal: 6,
   },
   addTimeButton: {
     paddingVertical: 15,
   },
   addTimeText: {
     color: colors.primary,
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "700",
   },
   repeatLabel: {
