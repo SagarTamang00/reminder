@@ -1,142 +1,29 @@
-import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
+import * as WebNotifications from "./notifications.web";
+import * as NativeNotifications from "./notifications.native";
 
-if (Platform.OS !== "web") {
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldPlaySound: true,
-      shouldSetBadge: true,
-      shouldShowBanner: true,
-      shouldShowList: true,
-    }),
-  });
-}
+const isWeb = Platform.OS === "web";
 
-export async function requestNotificationPermission(): Promise<boolean> {
-  if (Platform.OS === "web") {
-    return false;
-  }
+export const requestNotificationPermission = isWeb
+  ? WebNotifications.requestNotificationPermission
+  : NativeNotifications.requestNotificationPermission;
 
-  try {
-    const { status: existingStatus } =
-      await Notifications.getPermissionsAsync();
+export const scheduleDailyNotification = isWeb
+  ? WebNotifications.scheduleDailyNotification
+  : NativeNotifications.scheduleDailyNotification;
 
-    let finalStatus = existingStatus;
+export const cancelNotification = isWeb
+  ? WebNotifications.cancelNotification
+  : NativeNotifications.cancelNotification;
 
-    if (existingStatus !== "granted") {
-      const { status } =
-        await Notifications.requestPermissionsAsync();
+export const scheduleMultipleNotifications = isWeb
+  ? WebNotifications.scheduleMultipleNotifications
+  : NativeNotifications.scheduleMultipleNotifications;
 
-      finalStatus = status;
-    }
+export const cancelAllNotificationsForReminder = isWeb
+  ? WebNotifications.cancelAllNotificationsForReminder
+  : NativeNotifications.cancelAllNotificationsForReminder;
 
-    return finalStatus === "granted";
-  } catch (error) {
-    console.error("Error requesting notification permission:", error);
-    return false;
-  }
-}
-
-export async function scheduleDailyNotification(
-  medicineName: string,
-  hour: number,
-  minute: number
-): Promise<string | null> {
-  if (Platform.OS === "web") {
-    return null;
-  }
-
-  try {
-    const permissionGranted =
-      await requestNotificationPermission();
-
-    if (!permissionGranted) {
-      return null;
-    }
-
-    const notificationId =
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: "Time for your face care 🧴",
-          body: `Don't forget to apply ${medicineName}.`,
-          sound: "default",
-        },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DAILY,
-          hour,
-          minute,
-        },
-      });
-
-    return notificationId;
-  } catch (error) {
-    console.error("Error scheduling notification:", error);
-    return null;
-  }
-}
-
-export async function cancelNotification(
-  notificationId?: string
-): Promise<void> {
-  if (Platform.OS === "web" || !notificationId) {
-    return;
-  }
-
-  try {
-    await Notifications.cancelScheduledNotificationAsync(
-      notificationId
-    );
-  } catch (error) {
-    console.error(`Error cancelling notification ${notificationId}:`, error);
-  }
-}
-
-export async function scheduleMultipleNotifications(
-  medicineName: string,
-  times: {
-    hour: number;
-    minute: number;
-  }[]
-): Promise<string[]> {
-  const notificationIds: string[] = [];
-
-  for (const time of times) {
-    const notificationId =
-      await scheduleDailyNotification(
-        medicineName,
-        time.hour,
-        time.minute
-      );
-
-    if (notificationId) {
-      notificationIds.push(notificationId);
-    }
-  }
-
-  return notificationIds;
-}
-
-export async function cancelAllNotificationsForReminder(
-  notificationIds: string[]
-): Promise<void> {
-  if (Platform.OS === "web" || !notificationIds || notificationIds.length === 0) {
-    return;
-  }
-
-  for (const notificationId of notificationIds) {
-    await cancelNotification(notificationId);
-  }
-}
-
-export async function getScheduledNotifications() {
-  if (Platform.OS === "web") {
-    return [];
-  }
-
-  try {
-    return await Notifications.getAllScheduledNotificationsAsync();
-  } catch (error) {
-    console.error("Error getting scheduled notifications:", error);
-    return [];
-  }
-}
+export const getScheduledNotifications = isWeb
+  ? WebNotifications.getScheduledNotifications
+  : NativeNotifications.getScheduledNotifications;
